@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+<meta name="description" content="图片排版工具网页版：选择文件夹，自动把照片排成 Word 文档并下载。图片只在本机浏览器处理，不上传服务器。">
+<title>图片排版工具 · 网页版 | 金田三中数字化管理平台</title>
+<style>
+  :root{
+    --ink:#1e293b; --ink2:#5b6b80; --ink3:#8a97a8;
+    --line:#e2e8f0; --bg:#f5f7fa; --card:#fff;
+    --slate:#334155; --slate2:#475569; --soft:#eef2f7;
+    --ok:#1f7a4d; --okbg:#e9f6ef;
+    --warn:#b45309; --warnbg:#fff7e8;
+    --err:#b91c1c; --errbg:#fef2f2;
+    --shadow:0 8px 26px rgba(30,41,59,.07);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.75;
+    background-image:radial-gradient(900px 420px at 50% -160px,rgba(71,85,105,.13),transparent 70%);
+  }
+  .wrap{width:min(900px,100% - 40px);margin:0 auto}
+  a{color:inherit;text-decoration:none}
+  input,select,button{font-family:inherit}
+
+  header{padding:32px 0 22px}
+  .back{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink2);margin-bottom:24px}
+  .back:hover{color:var(--slate)}
+  .kicker{
+    display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.6px;
+    color:var(--slate2);background:var(--soft);border:1px solid #d8e1ea;
+    border-radius:20px;padding:5px 12px;margin-bottom:12px;
+  }
+  h1{margin:0;font-size:clamp(23px,4.8vw,32px);font-weight:800;letter-spacing:.3px;line-height:1.3}
+  .lead{margin:10px 0 0;font-size:14.5px;color:var(--ink2);max-width:700px}
+
+  .privacy{
+    display:flex;gap:12px;align-items:flex-start;background:var(--okbg);
+    border:1px solid #c8e6d5;border-left:3px solid var(--ok);
+    border-radius:0 12px 12px 0;padding:14px 18px;font-size:13.5px;color:#20603f;line-height:1.8;
+  }
+  .privacy svg{width:19px;height:19px;flex:none;margin-top:2px}
+  .privacy b{color:#145c39}
+
+  section{margin-top:26px}
+  .sec-head{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+  .sec-head .n{
+    width:24px;height:24px;flex:none;border-radius:50%;background:var(--slate);color:#fff;
+    font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;
+  }
+  h2{margin:0;font-size:17px;letter-spacing:.2px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+
+  /* 选择区 */
+  .drop{
+    border:2px dashed #cbd5e1;border-radius:14px;background:#fbfcfe;
+    padding:30px 18px;text-align:center;transition:.2s;cursor:pointer;
+  }
+  .drop:hover,.drop.over{border-color:var(--slate2);background:var(--soft)}
+  .drop svg{width:38px;height:38px;color:var(--slate2);margin-bottom:8px}
+  .drop h3{margin:0 0 4px;font-size:16px}
+  .drop p{margin:0;font-size:12.5px;color:var(--ink3)}
+  .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    border:1px solid var(--slate);background:var(--slate);color:#fff;
+    border-radius:9px;padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer;transition:.18s;
+  }
+  .btn:hover{background:var(--slate2)}
+  .btn.ghost{background:#fff;color:var(--slate2);border-color:#cbd5e1}
+  .btn.ghost:hover{background:var(--soft)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn svg{width:16px;height:16px}
+  .fileinfo{margin-top:14px;font-size:13px;color:var(--ink2)}
+  .fileinfo b{color:var(--slate)}
+
+  /* 设置 */
+  .fields{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media(max-width:680px){.fields{grid-template-columns:1fr}}
+  .f label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  .f .hint{font-weight:400;color:var(--ink3);font-size:12px}
+  .f input[type=text],.f select{
+    width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;
+    font-size:14px;background:#fff;color:var(--ink);
+  }
+  .f input:focus,.f select:focus{outline:2px solid #cfdaea;border-color:var(--slate2)}
+  .checks{display:flex;gap:20px;flex-wrap:wrap;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+  .checks label{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--ink2);cursor:pointer}
+  .checks input{width:16px;height:16px;accent-color:var(--slate)}
+
+  /* 预览 */
+  .grp{margin-bottom:16px}
+  .grp:last-child{margin-bottom:0}
+  .grp-h{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;margin-bottom:8px}
+  .grp-h b{color:var(--slate)}
+  .grp-h span{color:var(--ink3);font-size:12px}
+  .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+  .thumbs img{width:100%;height:76px;object-fit:cover;border-radius:7px;border:1px solid var(--line);background:var(--soft)}
+  .more{display:flex;align-items:center;justify-content:center;height:76px;border-radius:7px;background:var(--soft);color:var(--ink3);font-size:12px}
+  .empty{text-align:center;color:var(--ink3);font-size:13.5px;padding:22px 0}
+
+  /* 生成 */
+  .gen-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .progress{flex:1;min-width:180px;height:9px;border-radius:6px;background:var(--soft);overflow:hidden;display:none}
+  .progress.show{display:block}
+  .progress i{display:block;height:100%;width:0;background:var(--slate2);border-radius:6px;transition:width .15s}
+  .ptext{font-size:12.5px;color:var(--ink3);min-width:110px;text-align:right}
+  .result{margin-top:16px;border-radius:12px;padding:16px 18px;display:none}
+  .result.show{display:block}
+  .result.ok{background:var(--okbg);border:1px solid #c8e6d5}
+  .result.err{background:var(--errbg);border:1px solid #f3c9c9}
+  .result h3{margin:0 0 6px;font-size:15px}
+  .result.ok h3{color:#145c39}.result.err h3{color:var(--err)}
+  .result p{margin:0;font-size:13px;color:var(--ink2)}
+  .dl-link{
+    display:inline-flex;align-items:center;gap:8px;margin-top:12px;
+    background:#fff;border:1px solid #b9ddc8;color:#145c39;border-radius:9px;
+    padding:10px 18px;font-size:14px;font-weight:700;
+  }
+  .dl-link:hover{background:#f4fbf7}
+  .dl-link svg{width:17px;height:17px}
+
+  footer{padding:34px 0 30px;text-align:center;font-size:12px;color:var(--ink3);line-height:1.9}
+  footer .v{font-family:ui-monospace,Menlo,Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <a class="back" href="./index.html">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg>
+      返回平台门户
+    </a>
+    <div class="kicker">在线工具 · 浏览器直接使用</div>
+    <h1>图片排版工具 <span style="font-size:.55em;color:var(--ink3);font-weight:600;vertical-align:middle">网页版</span></h1>
+    <p class="lead">选一个装照片的文件夹，自动按子文件夹分节、按列数排好，生成 Word 文档并下载。不用装软件，也不用注册。</p>
+  </header>
+
+  <div class="privacy">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20 6v6c0 5-3.4 8.3-8 9.5C7.4 20.3 4 17 4 12V6l8-3.5Z"/><path d="m8.6 12.2 2.3 2.3 4.6-4.8"/></svg>
+    <span><b>照片不上传：</b>这个页面没有后台，所有图片只在你自己的浏览器里读取、压缩和排版，生成的文档也直接下载到本机。关闭页面后不留任何数据。跟门户里三个在线业务系统不同，这里不需要账号、不联网也能用。</span>
+  </div>
+
+  <main>
+    <section>
+      <div class="sec-head"><span class="n">1</span><h2>选择照片</h2></div>
+      <div class="card">
+        <div class="drop" id="drop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 11v6m0 0 3-3m-3 3-3-3"/></svg>
+          <h3>点这里选文件夹，或把照片拖进来</h3>
+          <p>支持 jpg / png / webp / bmp / gif；子文件夹会被识别为文档里的一节</p>
+        </div>
+        <div class="btns">
+          <button class="btn" id="btnFolder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+            选择文件夹
+          </button>
+          <button class="btn ghost" id="btnFiles">选择多张图片</button>
+          <button class="btn ghost" id="btnClear">清空</button>
+        </div>
+        <input type="file" id="folderInput" webkitdirectory directory multiple accept="image/*" hidden>
+        <input type="file" id="filesInput" multiple accept="image/*" hidden>
+        <div class="fileinfo" id="fileInfo">尚未选择图片</div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head"><span class="n">2</span><h2>排版设置</h2></div>
+      <div class="card">
+        <div class="fields">
+          <div class="f"><label>文档大标题</label><input type="text" id="docTitle" value="安全教育活动剪影" placeholder="生成的文件名也是它"><span class="hint">留空则用「图片排版」</span></div>
+          <div class="f"><label>每行放几张</label><select id="cols"><option value="1">1 张</option><option value="2" selected>2 张（推荐）</option><option value="3">3 张</option><option value="4">4 张</option></select></div>
+          <div class="f"><label>图片最大边</label><select id="maxEdge"><option value="1000">1000 px（文件最小）</option><option value="1400" selected>1400 px（推荐）</option><option value="1800">1800 px（更清晰）</option><option value="2400">2400 px（原图级）</option></select></div>
+          <div class="f"><label>页面方向</label><select id="landscape"><option value="0">纵向 A4</option><option value="1">横向 A4</option></select></div>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="autoSection" checked> 按子文件夹自动分节</label>
+          <label><input type="checkbox" id="themeGroup"> 按主题词归类</label>
+          <label><input type="checkbox" id="showName"> 图片下显示文件名</label>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head"><span class="n">3</span><h2>排版预览</h2></div>
+      <div class="card" id="preview"><div class="empty">选好图片后，这里会显示分组结果</div></div>
+    </section>
+
+    <section>
+      <div class="sec-head"><span class="n">4</span><h2>生成并下载</h2></div>
+      <div class="card">
+        <div class="gen-bar">
+          <button class="btn" id="btnGen" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
+            生成 Word 文档
+          </button>
+          <div class="progress" id="progress"><i id="progressBar"></i></div>
+          <span class="ptext" id="ptext">等待生成</span>
+        </div>
+        <div class="result" id="result"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    桂平市金田镇第三初级中学 · 数字化管理平台 · 在线工具<br>
+    <span class="v">pic2docx web · 单文件 · 零依赖 · 可离线</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============ 通用工具 ============ */
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+}
+function escHtml(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function tick(){ return new Promise(function(r){ setTimeout(r,0); }); }
+function utf8(s){ return new TextEncoder().encode(s); }
+var CN={'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+function natKey(s){
+  var t=String(s).replace(/[一二三四五六七八九十]/g,function(ch){
+    return String(CN[ch]||ch).padStart(3,'0');
+  });
+  return t;
+}
+function natCompare(a,b){
+  return natKey(a.name).localeCompare(natKey(b.name),'zh-CN',{numeric:true});
+}
+var THEMES=['开学第一课','目录','防溺水','交通安全','网络与防诈骗','消防安全','外出安全',
+  '防灾减灾','禁毒教育','法治教育','心理健康','饮食安全','卫生健康'];
+function themeOf(name){
+  for(var i=0;i<THEMES.length;i++){ if(name.indexOf(THEMES[i])>=0) return THEMES[i]; }
+  return '';
+}
+
+/* ============ ZIP（store 模式，纯前端无依赖） ============ */
+function crc32(buf){
+  var table=crc32.t;
+  if(!table){
+    table=crc32.t=new Uint32Array(256);
+    for(var n=0;n<256;n++){
+      var c=n;
+      for(var k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);
+      table[n]=c>>>0;
+    }
+  }
+  var crc=0xFFFFFFFF;
+  for(var i=0;i<buf.length;i++) crc=table[(crc^buf[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function w16(v){ return [v&255,(v>>8)&255]; }
+function w32(v){ return [v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255]; }
+function zipLocal(name,data,crc,t,d){
+  var a=new Uint8Array(30+name.length),p=0;
+  function w(x){ a.set(x,p); p+=x.length; }
+  w(w32(0x04034b50)); w(w16(20)); w(w16(0x0800)); w(w16(0)); w(w16(t)); w(w16(d));
+  w(w32(crc)); w(w32(data.length)); w(w32(data.length));
+  w(w16(name.length)); w(w16(0)); w(name);
+  return a;
+}
+function zipCentral(name,data,crc,t,d,offset){
+  var a=new Uint8Array(46+name.length),p=0;
+  function w(x){ a.set(x,p); p+=x.length; }
+  w(w32(0x02014b50)); w(w16(20)); w(w16(20)); w(w16(0x0800)); w(w16(0));
+  w(w16(t)); w(w16(d)); w(w32(crc)); w(w32(data.length)); w(w32(data.length));
+  w(w16(name.length)); w(w16(0)); w(w16(0)); w(w16(0)); w(w16(0));
+  w(w32(0)); w(w32(offset)); w(name);
+  return a;
+}
+function makeZip(files){
+  var parts=[],central=[],offset=0;
+  var now=new Date();
+  var t=((now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1))&0xFFFF;
+  var d=(((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate())&0xFFFF;
+  for(var i=0;i<files.length;i++){
+    var f=files[i], name=utf8(f.name), data=f.data, crc=crc32(data);
+    var local=zipLocal(name,data,crc,t,d);
+    parts.push(local,data);
+    central.push(zipCentral(name,data,crc,t,d,offset));
+    offset+=local.length+data.length;
+  }
+  var cdSize=0;
+  for(var j=0;j<central.length;j++) cdSize+=central[j].length;
+  var eocd=new Uint8Array(22),r=0;
+  function pute(a){ eocd.set(a,r); r+=a.length; }
+  pute(w32(0x06054b50)); pute(w16(0)); pute(w16(0));
+  pute(w16(files.length)); pute(w16(files.length));
+  pute(w32(cdSize)); pute(w32(offset)); pute(w16(0));
+  return new Blob(parts.concat(central,[eocd]),
+    {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+}
+
+/* ============ OOXML / docx 生成 ============ */
+var NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '+
+ 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '+
+ 'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '+
+ 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '+
+ 'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+var XMLHEAD='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+
+function para(text,opt){
+  opt=opt||{};
+  var sz=opt.sz||24, bold=opt.bold?'<w:b/>':'', font=opt.font||'宋体';
+  var align=opt.center?'<w:jc w:val="center"/>':'';
+  var spacing='<w:spacing w:before="'+(opt.before==null?60:opt.before)+'" w:after="'+(opt.after==null?60:opt.after)+'"/>';
+  var keep=opt.keep?'<w:keepNext/>':'';
+  return '<w:p><w:pPr>'+spacing+align+keep+'</w:pPr><w:r><w:rPr>'+
+    '<w:rFonts w:ascii="'+font+'" w:eastAsia="'+font+'" w:hAnsi="'+font+'"/>'+
+    bold+'<w:sz w:val="'+sz+'"/><w:szCs w:val="'+sz+'"/></w:rPr><w:t xml:space="preserve">'+esc(text)+'</w:t></w:r></w:p>';
+}
+function drawingInner(rid,id,cx,cy){
+  return '<wp:inline distT="0" distB="0" distL="0" distR="0">'+
+   '<wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'+
+   '<wp:docPr id="'+id+'" name="图片 '+id+'"/>'+
+   '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'+
+   '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'+
+   '<pic:pic><pic:nvPicPr><pic:cNvPr id="'+id+'" name="image'+id+'.jpeg"/><pic:cNvPicPr/></pic:nvPicPr>'+
+   '<pic:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'+
+   '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm>'+
+   '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'+
+   '</pic:pic></a:graphicData></a:graphic></wp:inline>';
+}
+function tableFor(items,opts,rels,state,colWTw,colWEMU){
+  var cols=opts.cols;
+  var grid='';
+  for(var c=0;c<cols;c++) grid+='<w:gridCol w:w="'+colWTw+'"/>';
+  var xml='<w:tbl><w:tblPr><w:tblW w:w="'+(colWTw*cols)+'" w:type="dxa"/>'+
+    '<w:jc w:val="center"/><w:tblBorders>'+
+    '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/>'+
+    '<w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'+
+    '</w:tblBorders><w:tblCellMar>'+
+    '<w:top w:w="60" w:type="dxa"/><w:left w:w="60" w:type="dxa"/>'+
+    '<w:bottom w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/>'+
+    '</w:tblCellMar></w:tblPr><w:tblGrid>'+grid+'</w:tblGrid>';
+  var maxH=Math.round(colWEMU*1.55);
+  for(var i=0;i<items.length;i+=cols){
+    xml+='<w:tr>';
+    for(var k=0;k<cols;k++){
+      var it=items[i+k];
+      if(!it){ xml+='<w:tc><w:tcPr><w:tcW w:w="'+colWTw+'" w:type="dxa"/></w:tcPr><w:p/></w:tc>'; continue; }
+      var cx=Math.round(colWEMU*0.92);
+      var cy=Math.round(cx*it.h/it.w);
+      if(cy>maxH){ cy=maxH; cx=Math.round(cy*it.w/it.h); }
+      var id=++state.id, rid='rIdImg'+id;
+      rels.push('<Relationship Id="'+rid+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image'+id+'.jpeg"/>');
+      state.media.push({name:'word/media/image'+id+'.jpeg',data:it.data});
+      var body='<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="40" w:after="40"/></w:pPr>'+
+        '<w:r><w:rPr/><w:drawing>'+drawingInner(rid,id,cx,cy)+'</w:drawing></w:r></w:p>';
+      if(opts.showName) body+=para(it.name.replace(/\.[^.]+$/,''),{sz:18,center:true,before:0,after:60});
+      xml+='<w:tc><w:tcPr><w:tcW w:w="'+colWTw+'" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'+body+'</w:tc>';
+    }
+    xml+='</w:tr>';
+  }
+  return xml+'</w:tbl>';
+}
+function buildDocx(groups,opts){
+  var landscape=!!opts.landscape;
+  var pgW=landscape?16838:11906, pgH=landscape?11906:16838;
+  var margin=1134, usableTw=pgW-margin*2;
+  var colWTw=Math.floor(usableTw/opts.cols);
+  var colWEMU=Math.round(colWTw*635);
+  var state={id:0,media:[]};
+  var rels=['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'];
+  var body='';
+  var title=opts.title||'图片排版';
+  body+=para(title,{sz:36,bold:true,font:'黑体',center:true,before:0,after:280});
+  for(var g=0;g<groups.length;g++){
+    var grp=groups[g];
+    if(!grp.items.length) continue;
+    if(grp.title) body+=para(grp.title,{sz:28,bold:true,font:'黑体',before:220,after:120,keep:true});
+    body+=tableFor(grp.items,opts,rels,state,colWTw,colWEMU);
+  }
+  body+='<w:sectPr><w:pgSz w:w="'+pgW+'" w:h="'+pgH+'"/>'+
+    '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="720" w:footer="720" w:gutter="0"/>'+
+    '</w:sectPr>';
+  var now=new Date().toISOString().replace(/\.\d+Z$/,'Z');
+  var files=[
+    {name:'[Content_Types].xml',data:utf8(XMLHEAD+
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+      '<Default Extension="xml" ContentType="application/xml"/>'+
+      '<Default Extension="jpeg" ContentType="image/jpeg"/>'+
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'+
+      '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'+
+      '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'+
+      '</Types>')},
+    {name:'_rels/.rels',data:utf8(XMLHEAD+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'+
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'+
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'+
+      '</Relationships>')},
+    {name:'word/document.xml',data:utf8(XMLHEAD+'<w:document '+NS+'><w:body>'+body+'</w:body></w:document>')},
+    {name:'word/_rels/document.xml.rels',data:utf8(XMLHEAD+
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels.join('')+'</Relationships>')},
+    {name:'word/styles.xml',data:utf8(XMLHEAD+
+      '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
+      '<w:docDefaults><w:rPrDefault><w:rPr>'+
+      '<w:rFonts w:ascii="宋体" w:eastAsia="宋体" w:hAnsi="宋体"/><w:sz w:val="24"/><w:szCs w:val="24"/>'+
+      '</w:rPr></w:rPrDefault></w:docDefaults></w:styles>')},
+    {name:'docProps/core.xml',data:utf8(XMLHEAD+
+      '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '+
+      'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '+
+      'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'+
+      '<dc:title>'+esc(title)+'</dc:title><dc:creator>金田三中图片排版工具（网页版）</dc:creator>'+
+      '<dcterms:created xsi:type="dcterms:W3CDTF">'+now+'</dcterms:created></cp:coreProperties>')},
+    {name:'docProps/app.xml',data:utf8(XMLHEAD+
+      '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'+
+      '<Application>图片排版工具 网页版</Application></Properties>')}
+  ];
+  for(var m=0;m<state.media.length;m++) files.push(state.media[m]);
+  return makeZip(files);
+}
+
+/* ============ 分组 ============ */
+function isImage(f){
+  return /^image\//i.test(f.type)||/\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name);
+}
+function buildGroups(all,opts){
+  var imgs=all.filter(isImage);
+  var groups=[];
+  if(opts.autoSection){
+    var map={},order=[],hasRoot=false;
+    for(var i=0;i<imgs.length;i++){
+      var parts=imgs[i].path.split('/');
+      var rel=parts.slice(1);
+      if(rel.length<=1){ hasRoot=true; continue; }
+      var sec=rel[0];
+      if(!map[sec]){ map[sec]=[]; order.push(sec); }
+      map[sec].push(imgs[i]);
+    }
+    if(!hasRoot&&order.length){
+      for(var j=0;j<order.length;j++) groups.push({title:order[j],items:map[order[j]]});
+    }
+  }
+  if(!groups.length&&opts.themeGroup){
+    var tm={},to=[];
+    for(var k=0;k<imgs.length;k++){
+      var th=themeOf(imgs[k].name)||'其他照片';
+      if(!tm[th]){ tm[th]=[]; to.push(th); }
+      tm[th].push(imgs[k]);
+    }
+    for(var n=0;n<to.length;n++) groups.push({title:to[n],items:tm[to[n]]});
+  }
+  if(!groups.length) groups=[{title:'',items:imgs}];
+  for(var g=0;g<groups.length;g++) groups[g].items.sort(natCompare);
+  return groups;
+}
+
+/* ============ 图片压缩 ============ */
+function processFile(f,maxEdge){
+  return new Promise(function(resolve,reject){
+    var url=URL.createObjectURL(f.file);
+    var img=new Image();
+    img.onload=function(){
+      var w=img.naturalWidth,h=img.naturalHeight;
+      if(!w||!h){ URL.revokeObjectURL(url); return reject(new Error('尺寸异常')); }
+      var sc=Math.min(1,maxEdge/Math.max(w,h));
+      w=Math.max(1,Math.round(w*sc)); h=Math.max(1,Math.round(h*sc));
+      var cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+      var ctx=cv.getContext('2d');
+      ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,w,h);
+      ctx.drawImage(img,0,0,w,h);
+      URL.revokeObjectURL(url);
+      cv.toBlob(function(b){
+        if(!b) return reject(new Error('转换失败'));
+        var fr=new FileReader();
+        fr.onload=function(){
+          resolve({data:new Uint8Array(fr.result),w:w,h:h,name:f.name,path:f.path});
+        };
+        fr.onerror=function(){ reject(new Error('读取失败')); };
+        fr.readAsArrayBuffer(b);
+      },'image/jpeg',0.85);
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); reject(new Error('无法读取')); };
+    img.src=url;
+  });
+}
+
+/* ============ 页面状态与交互 ============ */
+var state={files:[],lastUrl:null,thumbUrls:[]};
+function readOpts(){
+  return {
+    title:($('docTitle').value||'').trim()||'图片排版',
+    cols:parseInt($('cols').value,10)||2,
+    maxEdge:parseInt($('maxEdge').value,10)||1400,
+    landscape:$('landscape').value==='1',
+    autoSection:$('autoSection').checked,
+    themeGroup:$('themeGroup').checked,
+    showName:$('showName').checked
+  };
+}
+function setProgress(pct,text){
+  $('progress').classList.add('show');
+  $('progressBar').style.width=pct+'%';
+  $('ptext').textContent=text;
+}
+function showResult(ok,title,html){
+  var box=$('result');
+  box.className='result show '+(ok?'ok':'err');
+  box.innerHTML='<h3>'+escHtml(title)+'</h3><p>'+html+'</p>';
+}
+function addFiles(list){
+  var arr=Array.prototype.slice.call(list||[]).filter(isImage);
+  if(!arr.length) return;
+  var seen={};
+  for(var i=0;i<state.files.length;i++) seen[state.files[i].path+'|'+state.files[i].file.size]=1;
+  var added=0;
+  for(var j=0;j<arr.length;j++){
+    var f=arr[j], path=f.webkitRelativePath||f.name;
+    var key=path+'|'+f.size;
+    if(seen[key]) continue;
+    seen[key]=1;
+    state.files.push({file:f,name:f.name,path:path});
+    added++;
+  }
+  updatePreview();
+}
+function updatePreview(){
+  for(var t=0;t<state.thumbUrls.length;t++) URL.revokeObjectURL(state.thumbUrls[t]);
+  state.thumbUrls=[];
+  var n=state.files.length;
+  $('fileInfo').innerHTML=n?('已选择 <b>'+n+'</b> 张图片 · 约 <b>'+
+    (state.files.reduce(function(a,b){return a+b.file.size;},0)/1048576).toFixed(1)+' MB</b>'):'尚未选择图片';
+  $('btnGen').disabled=!n;
+  var groups=buildGroups(state.files,readOpts());
+  var html='';
+  for(var g=0;g<groups.length;g++){
+    var grp=groups[g];
+    html+='<div class="grp"><div class="grp-h"><b>'+escHtml(grp.title||'全部照片')+'</b><span>'+grp.items.length+' 张</span></div><div class="thumbs">';
+    for(var i=0;i<Math.min(grp.items.length,12);i++){
+      var tu=URL.createObjectURL(grp.items[i].file);
+      state.thumbUrls.push(tu);
+      html+='<img src="'+escHtml(tu)+'" alt="" loading="lazy">';
+    }
+    if(grp.items.length>12) html+='<div class="more">+'+(grp.items.length-12)+' 张</div>';
+    html+='</div></div>';
+  }
+  $('preview').innerHTML=html||'<div class="empty">选好图片后，这里会显示分组结果</div>';
+}
+async function generate(){
+  if(!state.files.length) return;
+  var btn=$('btnGen'); btn.disabled=true;
+  $('result').className='result';
+  var opts=readOpts();
+  var groups=buildGroups(state.files,opts);
+  var total=0;
+  for(var i=0;i<groups.length;i++) total+=groups[i].items.length;
+  var out=[],done=0,failed=[];
+  try{
+    for(var g=0;g<groups.length;g++){
+      var items=[];
+      for(var k=0;k<groups[g].items.length;k++){
+        var f=groups[g].items[k];
+        try{ items.push(await processFile(f,opts.maxEdge)); }
+        catch(e){ failed.push(f.name); }
+        done++;
+        setProgress(Math.round(done/total*70),'处理图片 '+done+' / '+total);
+        await tick();
+      }
+      out.push({title:groups[g].title,items:items});
+    }
+    setProgress(78,'正在生成 Word 文档…');
+    await tick();
+    var blob=buildDocx(out,opts);
+    setProgress(100,'完成');
+    var fname=opts.title.replace(/[\\/:*?"<>|]/g,'_')+'.docx';
+    if(state.lastUrl) URL.revokeObjectURL(state.lastUrl);
+    state.lastUrl=URL.createObjectURL(blob);
+    var msg='文档 <b>'+escHtml(fname)+'</b> 已生成，'+(blob.size/1048576).toFixed(1)+
+      ' MB，已自动开始下载。若浏览器没有反应，点下面的链接再下一次。'+
+      (failed.length?'<br>有 '+failed.length+' 张图片读取失败，已跳过。':'');
+    showResult(true,'生成成功',msg+
+      '<br><a class="dl-link" id="dlLink" href="'+escHtml(state.lastUrl)+'" download="'+escHtml(fname)+'">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>'+
+      '重新下载 Word 文档</a>');
+    var a=$('dlLink');
+    if(a) a.click();
+  }catch(e){
+    showResult(false,'生成失败',escHtml(e&&e.message?e.message:String(e))+'。可尝试减少图片数量或调小「图片最大边」后重试。');
+  }finally{
+    btn.disabled=false;
+  }
+}
+function init(){
+  $('btnFolder').addEventListener('click',function(){ $('folderInput').click(); });
+  $('btnFiles').addEventListener('click',function(){ $('filesInput').click(); });
+  $('drop').addEventListener('click',function(){ $('folderInput').click(); });
+  $('folderInput').addEventListener('change',function(e){ addFiles(e.target.files); e.target.value=''; });
+  $('filesInput').addEventListener('change',function(e){ addFiles(e.target.files); e.target.value=''; });
+  $('btnClear').addEventListener('click',function(){
+    state.files=[];
+    if(state.lastUrl){ URL.revokeObjectURL(state.lastUrl); state.lastUrl=null; }
+    $('result').className='result';
+    $('progress').classList.remove('show');
+    $('ptext').textContent='等待生成';
+    updatePreview();
+  });
+  ['docTitle','cols','maxEdge','landscape','autoSection','themeGroup','showName'].forEach(function(id){
+    $(id).addEventListener('change',updatePreview);
+  });
+  $('btnGen').addEventListener('click',generate);
+  var dz=$('drop');
+  dz.addEventListener('dragover',function(e){ e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave',function(){ dz.classList.remove('over'); });
+  dz.addEventListener('drop',function(e){
+    e.preventDefault(); dz.classList.remove('over');
+    addFiles(e.dataTransfer&&e.dataTransfer.files);
+  });
+}
+window.__pic2docx={makeZip:makeZip,buildDocx:buildDocx,buildGroups:buildGroups,crc32:crc32};
+init();
+})();
+</script>
+</body>
+</html>
