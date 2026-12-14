@@ -6,7 +6,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>金田三中安全隐患排查整改系统 v6.4.30</title>
+<title>金田三中安全隐患排查整改系统 v6.4.31</title>
+<!-- v6.4.31: 修复检修填报「具体位置」被浏览器自动填入无关人名 — 给输入框加 autocomplete="off"/ autocapitalize/spellcheck，并在打开弹窗时清空残留值 -->
 <!-- v6.4.30: 审核汇报默认范围改为「未上报」— 合并待审核+已整改待报，一次看全所有未上报隐患；修复用户误以为只显示3条的问题 -->
 <!-- v6.4.29: 新增「从云端完全重建本地数据」核弹级修复 — 读云端全量→清空本地IndexedDB→逐条写回→重载；解决本地数据只有几条/增量同步拉不全的问题；云同步弹窗显示本地/云端条数诊断 -->
 <!-- v6.4.28: CSV导出前自动全量同步云端 — 解决本地IndexedDB数据未拉全导致导出条数偏少(如只导出5条)；导出提示显示本地库总数便于自查 -->
@@ -341,7 +342,7 @@ html{scroll-behavior:smooth}body{font-family:var(--font);background:var(--bg);co
       <div style="font-size:11px;color:rgba(255,255,255,.4);margin-bottom:6px;letter-spacing:1px">&#128197; 学期视图</div>
       <select id="s-semester" onchange="setSemesterView(this.value)" style="width:100%;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.1);color:#fff;font-size:13px;outline:none"></select>
     </div>
-    <div class="sidebar-footer">v6.4.30</div>
+    <div class="sidebar-footer">v6.4.31</div>
   </div>
 </div>
 
@@ -774,7 +775,7 @@ html{scroll-behavior:smooth}body{font-family:var(--font);background:var(--bg);co
     </div>
     <div class="form-group" style="margin-top:10px">
       <label class="form-label">检修内容 <span class="req">*</span></label>
-      <textarea class="form-textarea" id="ff-content" rows="3" placeholder="例如：换教学楼一楼东走廊上吸顶灯共6盏" oninput="ffResetAndPreview()"></textarea>
+      <textarea class="form-textarea" id="ff-content" rows="3" autocomplete="off" spellcheck="false" placeholder="例如：换教学楼一楼东走廊上吸顶灯共6盏" oninput="ffResetAndPreview()"></textarea>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px">
       <div class="form-group">
@@ -787,7 +788,7 @@ html{scroll-behavior:smooth}body{font-family:var(--font);background:var(--bg);co
       </div>
       <div class="form-group">
         <label class="form-label">具体位置</label>
-        <input type="text" class="form-input" id="ff-room" placeholder="如：东走廊" oninput="ffResetAndPreview()">
+        <input type="text" class="form-input" id="ff-room" name="ff_location_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="如：东走廊" oninput="ffResetAndPreview()">
       </div>
     </div>
     <div id="ff-match-preview" style="margin-top:10px;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.6;background:#f8fafc;border:1px dashed var(--border);color:var(--text-sub)">
@@ -911,7 +912,7 @@ html{scroll-behavior:smooth}body{font-family:var(--font);background:var(--bg);co
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="handleImportFile(this)">
 
 <!-- Version -->
-<div class="version-badge">v6.4.30</div>
+<div class="version-badge">v6.4.31</div>
 
 <!-- ========== JAVASCRIPT ========== -->
 <script>
@@ -2832,7 +2833,10 @@ function showFixFillModal() {
   const timeEl = document.getElementById('ff-time');
   if (timeEl) timeEl.value = pad(d.getHours()) + ':' + pad(d.getMinutes());
   document.getElementById('ff-content').value = '';
-  document.getElementById('ff-room').value = '';
+  // v6.4.31: 防浏览器自动填充人名到「具体位置」— 先设readonly阻止填充，弹窗显示后延时解除并再次清空
+  const roomEl = document.getElementById('ff-room');
+  roomEl.readOnly = true;
+  roomEl.value = '';
   // 填充楼栋/楼层下拉
   const bSel = document.getElementById('ff-building');
   const fSel = document.getElementById('ff-floor');
@@ -2841,6 +2845,11 @@ function showFixFillModal() {
   renderFFPhotos();
   ffPreviewMatch();
   document.getElementById('fixFillModal').classList.add('show');
+  // v6.4.31: 弹窗显示后延时解除readonly并再次清空，彻底避免浏览器把历史人名填进来
+  setTimeout(function(){
+    const re = document.getElementById('ff-room');
+    if (re) { re.value = ''; re.readOnly = false; }
+  }, 300);
 }
 
 // 自动匹配：从"已上报汇总 + 未整改"的隐患里，按位置(楼栋/楼层)与内容关键词打分，取最佳
