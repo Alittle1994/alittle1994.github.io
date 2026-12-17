@@ -6,7 +6,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>金田三中安全隐患排查整改系统 v6.4.33</title>
+<title>金田三中安全隐患排查整改系统 v6.4.34</title>
+<!-- v6.4.34: 检修填报支持「一次并入多条隐患」— 原下拉单选改为可勾选多列表，勾选哪几条就并入哪几条闭环；解决一条检修含多个位置(如307水龙头+402吸顶灯)无法匹配的问题 -->
 <!-- v6.4.33: 360极速/QQ浏览器自动填充终极修复 — 打开弹窗时用JS动态重建ff-room输入框(创建新textarea替换旧节点)，彻底切断浏览器保存的表单关联 -->
 <!-- v6.4.32: 彻底修复检修填报「具体位置」被QQ浏览器自动填入人名 — 把 input 改成 textarea（浏览器自动填充不作用于textarea），外观保持单行输入框；JS沿用.value无需改逻辑 -->
 <!-- v6.4.31: 修复检修填报「具体位置」被浏览器自动填入无关人名 — 给输入框加 autocomplete="off"/ autocapitalize/spellcheck，并在打开弹窗时清空残留值 -->
@@ -344,7 +345,7 @@ html{scroll-behavior:smooth}body{font-family:var(--font);background:var(--bg);co
       <div style="font-size:11px;color:rgba(255,255,255,.4);margin-bottom:6px;letter-spacing:1px">&#128197; 学期视图</div>
       <select id="s-semester" onchange="setSemesterView(this.value)" style="width:100%;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.1);color:#fff;font-size:13px;outline:none"></select>
     </div>
-    <div class="sidebar-footer">v6.4.33</div>
+    <div class="sidebar-footer">v6.4.34</div>
   </div>
 </div>
 
@@ -914,7 +915,7 @@ html{scroll-behavior:smooth}body{font-family:var(--font);background:var(--bg);co
 <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="handleImportFile(this)">
 
 <!-- Version -->
-<div class="version-badge">v6.4.33</div>
+<div class="version-badge">v6.4.34</div>
 
 <!-- ========== JAVASCRIPT ========== -->
 <script>
@@ -2821,13 +2822,15 @@ function renderFixlogList(view, list) {
 
 // ===== 检修填报 (v6.4.19) — 维修人员直接填检修内容，自动匹配已报隐患闭环 =====
 let ffPhotos = [];
-let ffTargetId = null;   // v6.4.21: 当前建议/选中的目标隐患 id
-let ffSelectedId = null; // v6.4.21: 用户勾选确认要并入的隐患 id（null=不勾，单独记录）
+let ffTargetId = null;    // v6.4.21: 自动匹配建议的目标隐患 id
+let ffSelectedId = null;  // 兼容保留（不再作主用）
+let ffSelectedIds = [];   // v6.4.34: 用户勾选确认要并入的隐患 id 数组（支持一条检修并入多条隐患）
 
 function showFixFillModal() {
   ffPhotos = [];
   ffTargetId = null;
   ffSelectedId = null;
+  ffSelectedIds = []; // v6.4.34: 重置多选
   const d = new Date();
   const ds = d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
   const dateEl = document.getElementById('ff-date');
@@ -2950,81 +2953,93 @@ function ffPreviewMatch() {
   const content = (document.getElementById('ff-content').value || '').trim();
   if (!content) {
     ffTargetId = null;
-    ffSelectedId = null;
+    ffSelectedIds = [];
     box.style.background = '#f8fafc';
     box.style.borderColor = 'var(--border)';
     box.style.color = 'var(--text-sub)';
-    box.innerHTML = '&#128269; 填写检修内容后，这里会给出建议匹配 — 符合就勾选，不符合就不勾（单独记录）';
+    box.innerHTML = '&#128269; 填写检修内容后，这里会给出建议匹配 — 可勾选多条隐患一次并入，不勾则单独记录';
     return;
   }
 
   // 建议匹配（严格校验：门牌号冲突一票否决 + 内容相关性必达）
   const m = ffFindMatch();
   ffTargetId = m ? m.h.id : null;
-  const target = ffTargetId ? hazards.find(x => String(x.id) === String(ffTargetId)) : null;
-  // 用户之前下拉改选过其他隐患 → 保留该选择为目标
-  const selTarget = ffSelectedId ? hazards.find(x => String(x.id) === String(ffSelectedId)) : null;
+  // v6.4.34: 自动匹配的建议默认勾选（若还没勾选过任何一条）
+  if (ffTargetId && ffSelectedIds.length === 0) ffSelectedIds = [ffTargetId];
 
-  const cands = ffCandidateList();
-  let selectHtml = '';
+  const cands = ffCandidateList(); // 所有未整改隐患（含刚填报未上报的）
+  const selCount = ffSelectedIds.length;
+
+  // v6.4.34: 多选列表 — 列出所有待整改隐患，勾选哪几条就并入哪几条
+  let listHtml = '';
   if (cands.length) {
-    selectHtml = '<div style="margin-top:8px;font-size:12px">'
-      + '建议不对？换一个：<select onchange="ffOnCandidateChange(this.value)" style="max-width:100%;padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-size:12px">'
-      + '<option value="__none__"' + (!ffTargetId && !selTarget ? ' selected' : '') + '>不并入任何隐患（单独记录）</option>'
+    listHtml = '<div style="margin-top:8px;font-size:12px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">'
+      + '<span style="font-weight:600;color:#065f46">&#9741; 勾选要并入的隐患（可多选，一次完成多个闭环）</span>'
+      + '<span id="ff-sel-count" style="background:#059669;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px">已选 ' + selCount + ' 条</span>'
+      + '</div>'
+      + '<div style="max-height:190px;overflow-y:auto;border:1px solid #a7f3d0;border-radius:8px;background:#fff">'
       + cands.map(h => {
-          const cur = selTarget || target;
-          const sel = (cur && String(cur.id) === String(h.id)) ? ' selected' : '';
-          const label = (h.reporter || '') + ' · ' + locText(h) + ' · ' + (h.description || '').slice(0, 18);
-          return '<option value="' + h.id + '"' + sel + '>' + label + '</option>';
+          const isSel = ffSelectedIds.map(String).indexOf(String(h.id)) >= 0;
+          const isSuggest = ffTargetId && String(ffTargetId) === String(h.id);
+          const label = (h.reporter || '') + ' · ' + locText(h) + (h.reportDate ? '（' + h.reportDate + '）' : '');
+          const desc = (h.description || '').slice(0, 30);
+          return '<label style="display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-weight:400;font-size:12px;line-height:1.5;' + (isSel ? 'background:#ecfdf5' : '') + '" onmouseover="this.style.background=\'#f0fdf4\'" onmouseout="this.style.background=\'' + (isSel ? '#ecfdf5' : 'transparent') + '\'">'
+            + '<input type="checkbox" data-ff-id="' + h.id + '"' + (isSel ? ' checked' : '') + ' onchange="ffOnConfirm(\'' + h.id + '\', this.checked)" style="margin-top:2px;width:15px;height:15px;flex-shrink:0;accent-color:#059669">'
+            + '<span style="flex:1;min-width:0"><b style="color:#065f46">' + label + '</b>'
+            + (isSuggest ? ' <span style="font-size:10px;background:#d1fae5;color:#047857;border-radius:4px;padding:1px 5px">建议</span>' : '')
+            + '<br><span style="color:#64748b">' + desc + '</span></span></label>';
         }).join('')
-      + '</select></div>';
+      + '</div>'
+      + '<div style="font-size:11px;color:#64748b;margin-top:5px">不勾选任何一条 = 单独记录为一条检修完成，不并入任何隐患</div>'
+      + '</div>';
   }
 
-  const showTarget = selTarget || target;
-  if (showTarget) {
-    const checked = ffSelectedId ? ' checked' : '';
-    const dt = showTarget.reportDate ? '（上报 ' + showTarget.reportDate + '）' : '';
+  if (m || selCount > 0) {
     box.style.background = '#ecfdf5';
     box.style.borderColor = '#a7f3d0';
     box.style.color = '#065f46';
-    box.innerHTML = (selTarget ? '&#9989; <strong>已选中隐患</strong>' : '&#128269; <strong>建议匹配</strong>')
-      + '：' + (showTarget.reporter || '') + ' · ' + locText(showTarget) + dt
-      + '<br><span style="font-size:12px">' + (showTarget.description || '').slice(0, 40) + '</span>'
-      + '<label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:8px 10px;background:#fff;border:1px solid #a7f3d0;border-radius:8px;cursor:pointer;font-weight:600;color:#065f46">'
-      + '<input type="checkbox"' + checked + ' onchange="ffOnConfirm(this.checked)" style="margin-top:2px;width:16px;height:16px;flex-shrink:0">'
-      + '<span>符合就勾选 — 提交后并入该隐患完成闭环整改<br><span style="font-weight:400;font-size:11px;color:#64748b">不勾选 = 不并入，单独记录为一条检修完成</span></span></label>'
-      + selectHtml;
+    box.innerHTML = '&#128269; <strong>' + (m ? '已找到建议匹配' : '手动选择要并入的隐患') + '</strong>'
+      + (m ? '：' + (m.h.reporter || '') + ' · ' + locText(m.h) : '')
+      + '<br><span style="font-size:12px">同一条检修涉及多个位置时，可勾选多条隐患一起完成闭环。</span>'
+      + listHtml;
   } else {
-    ffSelectedId = null;
     box.style.background = '#fffbeb';
     box.style.borderColor = '#fde68a';
     box.style.color = '#92400e';
-    box.innerHTML = '&#128209; <strong>没有可靠的匹配</strong> — 提交后将单独记录为一条检修完成记录'
-      + '<br><span style="font-size:12px">（已加严格校验：房间号不符、内容无关都不会建议）</span>'
-      + selectHtml;
+    box.innerHTML = '&#128209; <strong>没有可靠的自动匹配</strong> — 可在下方手动勾选要并入的隐患（可多选），或一条都不勾单独记录'
+      + listHtml;
   }
 }
 
-// 勾选/取消勾选确认
-function ffOnConfirm(checked) {
-  ffSelectedId = checked ? ffTargetId : null;
+// v6.4.34: 勾选/取消某条隐患（支持多选）
+function ffOnConfirm(id, checked) {
+  const s = String(id);
+  if (checked) {
+    if (ffSelectedIds.map(String).indexOf(s) < 0) ffSelectedIds.push(id);
+  } else {
+    ffSelectedIds = ffSelectedIds.filter(x => String(x) !== s);
+  }
+  // 只更新计数与行高亮，不整块重绘（避免勾选时列表滚动位置丢失）
+  const cnt = document.getElementById('ff-sel-count');
+  if (cnt) cnt.textContent = '已选 ' + ffSelectedIds.length + ' 条';
+  const row = document.querySelector('#ff-match-preview input[data-ff-id="' + s + '"]');
+  if (row && row.parentElement) {
+    row.parentElement.style.background = checked ? '#ecfdf5' : 'transparent';
+  }
+  ffSelectedId = ffSelectedIds.length ? ffSelectedIds[0] : null; // 兼容
 }
 
 // 输入变化 → 清除确认状态，重新给建议
 function ffResetAndPreview() {
+  ffSelectedIds = [];
   ffSelectedId = null;
   ffPreviewMatch();
 }
 
-// 下拉换选（换选即视为已勾选确认；选"不并入"则清除）
+// 兼容旧调用（下拉已移除，保留空实现）
 function ffOnCandidateChange(val) {
-  if (val === '__none__') {
-    ffTargetId = null;
-    ffSelectedId = null;
-  } else {
-    ffTargetId = val;
-    ffSelectedId = val;
-  }
+  if (val === '__none__') { ffTargetId = null; ffSelectedIds = []; ffSelectedId = null; }
   ffPreviewMatch();
 }
 
@@ -3091,26 +3106,29 @@ async function submitFixFill() {
   const reportDate = dateStr.slice(5).replace('-', '-'); // MM-DD
   const reportTime = timeStr || '00:00';
 
-  // v6.4.21: 勾选确认制 — 只有用户勾选了（ffSelectedId）才并入闭环，未勾选一律单独记录
-  const target = ffSelectedId ? hazards.find(x => String(x.id) === String(ffSelectedId)) : null;
+  // v6.4.34: 多选闭环 — 勾选了几条就并入几条，一条都不勾才单独记录
+  const targets = ffSelectedIds
+    .map(id => hazards.find(x => String(x.id) === String(id)))
+    .filter(Boolean);
   const nowIso = new Date().toISOString();
 
-  if (target) {
-    // ===== 闭环：并入已报隐患 =====
-    const h = target;
-    h.status = '已整改';
-    h.handler = h.handler || '仇启仁';
-    const oldNote = (h.rectificationNote || '').trim();
-    h.rectificationNote = oldNote ? (oldNote + '；' + content) : content;
-    if (!h.afterPhotos) h.afterPhotos = [];
-    h.afterPhotos = h.afterPhotos.concat(ffPhotos);
-    h.hasAfterPhotos = h.afterPhotos.length > 0;
-    h.fixedAt = fixTime;           // 记录实际检修时间（时间节点）
-    h.updatedAt = nowIso;
-    await saveData(h);
+  if (targets.length > 0) {
+    // ===== 闭环：逐条并入所有勾选的已报隐患 =====
+    for (const h of targets) {
+      h.status = '已整改';
+      h.handler = h.handler || '仇启仁';
+      const oldNote = (h.rectificationNote || '').trim();
+      h.rectificationNote = oldNote ? (oldNote + '；' + content) : content;
+      if (!h.afterPhotos) h.afterPhotos = [];
+      h.afterPhotos = h.afterPhotos.concat(ffPhotos);
+      h.hasAfterPhotos = h.afterPhotos.length > 0;
+      h.fixedAt = fixTime;           // 记录实际检修时间（时间节点）
+      h.updatedAt = nowIso;
+      await saveData(h);
+    }
     closeModal('fixFillModal');
     renderWorker();
-    showToast('✅ 已并入勾选的隐患，完成闭环整改');
+    showToast('✅ 已并入 ' + targets.length + ' 条隐患，完成闭环整改');
   } else {
     // ===== 单独新建：检修完成记录（未上报、已整改）=====
     const ts = dateStr.replace(/-/g, '') + '-' + String(hh).padStart(2,'0') + String(mm).padStart(2,'0') + '00';
